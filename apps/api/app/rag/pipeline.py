@@ -1,6 +1,6 @@
 from langchain.text_splitter import RecursiveCharacterTextSplitter
 from langchain.chains import RetrievalQA
-from langchain_community.chat_models import ChatOpenAI
+from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain.prompts import PromptTemplate
 from app.core.config import settings
 from app.rag.vector_store import get_vector_store
@@ -23,9 +23,9 @@ BURMESE_RAG_PROMPT = PromptTemplate(
 def get_rag_chain(collection_name: str = "upama_documents"):
     vector_store = get_vector_store(collection_name)
     retriever = vector_store.as_retriever(search_kwargs={"k": 5})
-    llm = ChatOpenAI(
-        openai_api_key=settings.OPENAI_API_KEY,
-        model_name=settings.LLM_MODEL,
+    llm = ChatGoogleGenerativeAI(
+        model="gemini-1.5-flash",
+        google_api_key=settings.GOOGLE_API_KEY,
         temperature=settings.LLM_TEMPERATURE,
     )
     return RetrievalQA.from_chain_type(
