@@ -1,7 +1,6 @@
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from app.rag.pipeline import get_rag_chain
-
 router = APIRouter()
 
 

@@ -41,7 +41,7 @@
 | **RAG Framework** | LangChain or LlamaIndex | Industry-standard orchestration for retrieval-augmented generation |
 | **Vector Database** | pgvector (PostgreSQL) or Milvus | pgvector keeps stack simple (one DB for metadata + vectors); Milvus for larger scale |
 | **Embedding Model** | BGE-M3 or multilingual-e5-large | Strong multilingual retrieval performance including Burmese |
-| **LLM** | GPT-4o / Claude 3 Sonnet (or Llama-3-8B for self-hosted) | Strong multilingual generation including Burmese |
+| **LLM** | Gemini 1.5 Flash (or Llama-3-8B for self-hosted) | Strong multilingual generation including Burmese |
 | **Document Parsing** | PyMuPDF, python-docx, unstructured | PDF/DOCX/Text extraction for ingestion |
 | **Myanmar NLP** | pymyanmartools / myanmar-nlp (if available) | Tokenization and text processing for Burmese script |
 | **Task Queue** | Celery + Redis (or Dramatiq) | Async document ingestion and embedding jobs |
@@ -120,6 +120,7 @@ my-ai-software/
 - [x] Docker Compose setup (web, api, postgres+pgvector, redis)
 - [x] .env.example with all required variables
 - [x] Basic chat UI (send message, receive response)
+- [x] **Refactor: Migrate from OpenAI to Google Gemini** (dependencies, embeddings, LLM, config, env vars)
 
 ### Phase 2 — RAG Core (Week 2)
 - [ ] Document ingestion API (upload PDF/TXT)
@@ -160,11 +161,10 @@ my-ai-software/
 
 ## 8. Environment Variables (.env.example)
 
-```
+``` 
 # Backend
-OPENAI_API_KEY=sk-...
-ANTHROPIC_API_KEY=sk-ant-...
-DATABASE_URL=postgresql+asyncpg://...
+GOOGLE_API_KEY=your-google-api-key
+DATABASE_URL=postgresql+asyncpg://upama:upama@localhost:5432/upama
 REDIS_URL=redis://localhost:6379/0
 
 # Frontend
@@ -173,6 +173,11 @@ NEXT_PUBLIC_API_URL=http://localhost:8000
 # App
 APP_ENV=development
 LOG_LEVEL=info
+
+# LLM
+LLM_PROVIDER=google
+LLM_MODEL=gemini-1.5-flash
+LLM_TEMPERATURE=0.3
 ```
 
 ---
@@ -188,16 +193,16 @@ LOG_LEVEL=info
 
 ---
 
-## 10. Next Steps (Pending Approval)
+## 10. Next Steps (Complete)
 
-Once this roadmap is approved, I will:
-1. Create `.env.example`
-2. Create `docker-compose.yml`
-3. Scaffold `apps/web/` (Next.js)
-4. Scaffold `apps/api/` (FastAPI)
-5. Scaffold `services/worker/` (Celery)
-6. Implement RAG pipeline
+The Gemini migration is complete. All dependencies have been resolved, the codebase has been refactored, and the foundation is solid.
 
----
+**Status**: Ready for Phase 2 (RAG Core implementation).
 
-**Status**: Phase 1 (Foundation) complete. Ready for Phase 2 (RAG Core).
+Once Phase 2 is approved, I will:
+1. Implement document ingestion API (upload PDF/TXT)
+2. Implement text extraction + chunking pipeline
+3. Implement embedding generation (Gemini `models/embedding-001`)
+4. Implement vector storage (pgvector) + similarity search
+5. Implement RAG query endpoint (retrieve → augment → generate)
+6. Implement source citation in chat responses
