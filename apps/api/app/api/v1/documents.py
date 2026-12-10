@@ -1,15 +1,13 @@
 import io
-import fitz  # PyMuPDF
-from docx import Document  # Word ဖတ်ဖို့
-from fastapi import APIRouter, UploadFile, File, HTTPException, Depends
+import fitz
+from docx import Document
+from fastapi import APIRouter, UploadFile, File, HTTPException
 from pydantic import BaseModel
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from langchain_google_genai import GoogleGenerativeAIEmbeddings
-from app.core.database import get_db
-from app.core.config import settings  # API Key ယူဖို့
-from app.models.document_chunk import DocumentChunk  # Database Model
+from app.core.config import settings
 from app.rag.pipeline import split_text
+from app.rag.vector_store import get_vector_store # ဒါကို အသစ်ထည့်ပါ
 
 router = APIRouter()
 
@@ -20,10 +18,8 @@ class UploadResponse(BaseModel):
 @router.post("/upload", response_model=UploadResponse)
 async def upload_document(
     file: UploadFile = File(...),
-    collection_name: str = "upama_documents",
-    db: AsyncSession = Depends(get_db) ):
-    
-    """Extract, chunk, embed, and store document text."""
+    collection_name: str = "upama_documents"
+):
     content = await file.read()
     filename = file.filename or "document"
     ext = filename.split(".")[-1].lower() if "." in filename else ""
@@ -45,27 +41,16 @@ async def upload_document(
         # Step 2: Chunk text
         chunks = split_text(text)
 
-        # Step 3: Generate embeddings (Gemini)
-        embeddings = GoogleGenerativeAIEmbeddings(
-            model="models/gemini-embedding-001",
-            google_api_key=settings.GOOGLE_API_KEY,
-        )
-        vectors = embeddings.embed_documents(chunks)
-
-        # Step 4: Store in PostgreSQL
-        for i, (chunk, vector) in enumerate(zip(chunks, vectors)):
-            chunk_obj = DocumentChunk(
-                content=chunk,
-                embedding=vector,
-                source=filename,
-                chunk_index=i,
-                char_count=len(chunk),
-            )
-            db.add(chunk_obj)
-        await db.commit()
+        # Step 3 & 4: LangChain Vector Store ကို တိုက်ရိုက်သုံးပြီး သိမ်းမယ်
+        vector_store = get_vector_store(collection_name)
+        
+        # Metadata တွေ ထည့်မယ်
+        metadatas = [{"source": filename, "chunk_index": i} for i in range(len(chunks))]
+        
+        # Database ထဲ ထည့်မယ် (ဒါက embedding လုပ်တာပါဝင်ပြီးသားပါ)
+        vector_store.add_texts(texts=chunks, metadatas=metadatas)
 
         return UploadResponse(message="Document processed and stored successfully", char_count=len(text))
         
     except Exception as e:
-        # Error အမှန်ကို Browser ဆီ ပြန်ပို့မယ်
         raise HTTPException(status_code=500, detail=str(e))

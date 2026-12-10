@@ -4,6 +4,6 @@ from app.core.config import settings
 
 def get_embeddings():
     return GoogleGenerativeAIEmbeddings(
-        model="models/embedding-001",
+        model="models/gemini-embedding-001",
         google_api_key=settings.GOOGLE_API_KEY,
     )
