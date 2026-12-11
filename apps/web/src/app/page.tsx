@@ -11,7 +11,6 @@ export default function Home() {
   const [loading, setLoading] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  // Auto-scroll to bottom when messages change
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
@@ -46,7 +45,6 @@ export default function Home() {
 
   return (
     <div className="flex flex-col h-screen bg-gray-900 text-gray-100">
-      {/* Header */}
       <header className="bg-gray-800 border-b border-gray-700 p-4 flex flex-col gap-1 shadow-sm z-10">
         <h1 className="text-lg font-bold text-indigo-400 flex items-center gap-2">
           <span className="text-xl">📜</span> ဥပမာ (Upama)
@@ -56,7 +54,6 @@ export default function Home() {
         </p>
       </header>
 
-      {/* Messages Area */}
       <main className="flex-1 overflow-y-auto p-6 space-y-4 overflow-scroll custom-scrollbar">
         {messages.length === 0 && (
           <div className="flex flex-col items-center justify-center h-full text-gray-500">
@@ -91,7 +88,6 @@ export default function Home() {
         <div ref={messagesEndRef} />
       </main>
 
-      {/* Input Area */}
       <form onSubmit={sendMessage} className="p-6 bg-gray-900 border-t border-gray-700 z-10">
         <div className="flex gap-3 max-w-xl mx-auto">
           <input
