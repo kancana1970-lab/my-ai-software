@@ -7,3 +7,6 @@ venv/
 .env
 *.pyc
 __pycache__/
+
+# Next.js build output
+.next/
