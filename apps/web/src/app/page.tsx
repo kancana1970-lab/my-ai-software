@@ -45,6 +45,11 @@ export default function Home() {
   const [useSearch, setUseSearch] = useState(false);
   const [isListening, setIsListening] = useState(false);
 
+  // Webcam States (ဒီနေရာမှာ တစ်ခါပဲ သတ်မှတ်ထားပါတယ်)
+  const [isCameraOpen, setIsCameraOpen] = useState(false);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
   const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -67,14 +72,13 @@ export default function Home() {
     const savedUser = localStorage.getItem("upama_user");
     if (savedUser) { setIsLoggedIn(true); setUsername(savedUser); }
     
-    // Mic Setup (အင်္ဂလိပ်လို ပြောင်းထားပါတယ်)
     if (typeof window !== 'undefined') {
       const SpeechRecognition = window.SpeechRecognition || (window as any).webkitSpeechRecognition;
       if (SpeechRecognition) {
         recognitionRef.current = new SpeechRecognition();
         recognitionRef.current.continuous = false;
         recognitionRef.current.interimResults = false;
-        recognitionRef.current.lang = 'en-US'; // မြန်မာစာအတွက် Browser က မပံ့ပိုးသေးပါဘူး
+        recognitionRef.current.lang = 'en-US'; 
 
         recognitionRef.current.onresult = (event: any) => {
           const transcript = event.results[0][0].transcript;
@@ -84,7 +88,6 @@ export default function Home() {
         recognitionRef.current.onerror = (event: any) => {
           console.error("Mic Error:", event.error);
           setIsListening(false);
-          if(event.error === 'not-allowed') alert("အသံဖမ်းခွင့်ပြုချက် ပေးထားဖို့ လိုပါတယ်။");
         };
         recognitionRef.current.onend = () => setIsListening(false);
       }
@@ -102,32 +105,133 @@ export default function Home() {
     if (currentView === 'chat') messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, currentView]);
 
-  // Menu ပွင့်နေရင် အပြင်ကို နှိပ်လိုက်တာနဲ့ ပိတ်မယ် (Backdrop သုံးထားလို့ ပိုအဆင်ပြေတယ်)
   const closeMenu = () => setActiveMenuId(null);
 
   const toggleListening = async () => {
-  if (!recognitionRef.current) {
-      alert("သင့်ဘရောက်ဇာက Voice Recognition ကို မပံ့ပိုးပါဘူး။ Google Chrome ကို သုံးကြည့်ပါ။");
-      return;
-  }
-  
-  if (isListening) {
-    recognitionRef.current.stop();
-  } else {
-    try {
-      // Microphone အတွက် Permission တောင်းမယ်
-      await navigator.mediaDevices.getUserMedia({ audio: true });
-      
-      setInput(""); 
-      recognitionRef.current.start();
-      setIsListening(true);
-    } catch (error) {
-      alert("အသံဖမ်းခွင့်ပြုချက် (Microphone Permission) ပြုလုပ်ပေးဖို့ လိုအပ်ပါတယ်။ Browser ရဲ့ Setting မှာ Allow လုပ်ပေးပါ။");
-      setIsListening(false);
+    if (!recognitionRef.current) {
+        alert("သင့်ဘရောက်ဇာက Voice Recognition ကို မပံ့ပိုးပါဘူး။ Google Chrome ကို သုံးကြည့်ပါ။");
+        return;
     }
-  }
-};
+    if (isListening) {
+      recognitionRef.current.stop();
+    } else {
+      try {
+        await navigator.mediaDevices.getUserMedia({ audio: true });
+        setInput(""); 
+        recognitionRef.current.start();
+        setIsListening(true);
+      } catch (error) {
+        alert("အသံဖမ်းခွင့်ပြုချက် (Microphone Permission) ပြုလုပ်ပေးဖို့ လိုအပ်ပါတယ်။");
+        setIsListening(false);
+      }
+    }
+  };
 
+  // Webcam ဖွင့်တဲ့ Function (တစ်ခုတည်း ရှိပါတယ်)
+  const startCamera = async () => {
+    setShowAttachMenu(false);
+    setIsCameraOpen(true);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ 
+        video: { facingMode: "environment" } 
+      });
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+      }
+    } catch (err) {
+      console.error(err);
+      try {
+        const fallbackStream = await navigator.mediaDevices.getUserMedia({ video: true });
+        if (videoRef.current) videoRef.current.srcObject = fallbackStream;
+      } catch (fallbackErr) {
+        alert("ကင်မရာကို ဖွင့်၍ မရပါ။ Browser Permission ကို စစ်ဆေးပါ။");
+        setIsCameraOpen(false);
+      }
+    }
+  };
+
+  const stopCamera = () => {
+    if (videoRef.current && videoRef.current.srcObject) {
+      const stream = videoRef.current.srcObject as MediaStream;
+      stream.getTracks().forEach(track => track.stop());
+    }
+    setIsCameraOpen(false);
+  };
+
+  const capturePhoto = () => {
+    if (videoRef.current && canvasRef.current) {
+      const video = videoRef.current;
+      const canvas = canvasRef.current;
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const base64String = canvas.toDataURL('image/jpeg');
+        uploadBase64Image(base64String, "Webcam");
+        stopCamera();
+      }
+    }
+  };
+
+  const uploadBase64Image = async (base64String: string, type: string) => {
+    setUploading(true);
+    try {
+      const res = await fetch(`${API_URL}/api/v1/documents/upload-image`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ image_base64: base64String, collection_name: "upama_documents" }),
+      });
+      
+      if (res.ok) {
+        setMessages(prev => [...prev, { role: "assistant", content: `📸 ${type} ကို ဖတ်ပြီးပါပြီ။ ယခု မေးခွန်းမေးနိုင်ပါပြီ။` }]);
+        setUploadedDocs(prev => [...prev, `[${type}] Image`]);
+      } else {
+        const data = await res.json();
+        alert(data.detail || "ပုံဖတ်၍ မရပါ");
+      }
+    } catch (e) {
+      alert("Network Error!");
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>, type: string) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        uploadBase64Image(reader.result as string, type);
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const handleLinkUpload = () => {
+    const url = prompt("Website Link ထည့်ပါ (ဥပမာ - https://example.com):");
+    if (url) {
+      setUploading(true);
+      fetch(`${API_URL}/api/v1/documents/upload-url?collection_name=upama_documents`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url })
+      }).then(async (res) => {
+        if (res.ok) {
+          setMessages(prev => [...prev, { role: "assistant", content: `လင့်ခ် "${url}" ကို ဖတ်ပြီးပါပြီ။` }]);
+          setUploadedDocs(prev => [...prev, url]);
+        } else {
+          const data = await res.json();
+          alert(data.detail || "လင့်ခ် ဖတ်၍ မရပါ");
+        }
+      }).finally(() => {
+        setUploading(false);
+        setShowAttachMenu(false);
+      });
+    } else {
+      setShowAttachMenu(false);
+    }
+  };
 
   const handleAuth = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -281,76 +385,6 @@ export default function Home() {
     }
   };
 
-  const handleImageUpload = async (file: File, type: string) => {
-  setUploading(true);
-  const reader = new FileReader();
-  reader.onloadend = async () => {
-    const base64String = reader.result as string;
-    try {
-      const res = await fetch(`${API_URL}/api/v1/documents/upload-image`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ image_base64: base64String, collection_name: "upama_documents" }),
-      });
-      
-      if (res.ok) {
-        setMessages(prev => [...prev, { role: "assistant", content: `📸 ${type} ကို ဖတ်ပြီးပါပြီ။ ယခု မေးခွန်းမေးနိုင်ပါပြီ။` }]);
-        setUploadedDocs(prev => [...prev, `[${type}] Image Upload`]);
-      } else {
-        const data = await res.json();
-        alert(data.detail || "ပုံဖတ်၍ မရပါ");
-      }
-    } catch (e) {
-      alert("Network Error!");
-    } finally {
-      setUploading(false);
-      setShowAttachMenu(false);
-    }
-  };
-  reader.readAsDataURL(file);
-};
-
-  const handleCameraCapture = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) handleImageUpload(file, "Camera");
-  };
-
-  const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) handleImageUpload(file, "Photo");
-  };
-
-  
-  const handleLinkUpload = () => {
-  const url = prompt("Website Link ထည့်ပါ (ဥပမာ - https://example.com):");
-  if (url) {
-    setUploading(true);
-    fetch(`${API_URL}/api/v1/documents/upload-url?collection_name=upama_documents`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ url })
-    }).then(async (res) => {
-      if (res.ok) {
-        setMessages(prev => [...prev, { role: "assistant", content: `လင့်ခ် "${url}" ကို ဖတ်ပြီးပါပြီ။ ယခု မေးခွန်းများ စတင်မေးနိုင်ပါပြီ။` }]);
-        setUploadedDocs(prev => [...prev, url]);
-      } else {
-        const data = await res.json();
-        alert(data.detail || "လင့်ခ် ဖတ်၍ မရပါ");
-      }
-    }).catch(() => {
-      alert("Network Error!");
-    }).finally(() => {
-      setUploading(false);
-      setShowAttachMenu(false);
-    });
-  } else {
-    setShowAttachMenu(false);
-  }
-};
-
-
-
-
   const handleDeleteDoc = async (filename: string) => {
     try {
       const res = await fetch(`${API_URL}/api/v1/documents/${filename}`, { method: 'DELETE' });
@@ -362,12 +396,31 @@ export default function Home() {
   return (
     <div className="flex h-screen bg-gray-900 text-gray-100 overflow-hidden relative">
       
-      {/* Backdrop for Menu (အပြင်ကို နှိပ်ရင် Menu ပိတ်သွားအောင်) */}
+      {/* Webcam Modal */}
+      {isCameraOpen && (
+        <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-[200] p-4">
+          <div className="bg-gray-800 p-4 md:p-6 rounded-2xl flex flex-col items-center gap-4 shadow-2xl border border-gray-700 w-[95%] max-w-[450px]">
+            <h3 className="text-xl font-bold">📷 ဓာတ်ပုံရိုက်ရန်</h3>
+            <div className="relative w-full aspect-[4/3] bg-black rounded-xl overflow-hidden border border-gray-600">
+              <video ref={videoRef} autoPlay playsInline className="w-full h-full object-cover" />
+            </div>
+            <canvas ref={canvasRef} className="hidden" />
+            <div className="flex w-full gap-3 mt-2">
+              <button onClick={capturePhoto} className={`flex-1 py-3 ${currentTheme.bg} text-white rounded-lg font-medium hover:brightness-110`}>
+                ရိုက်မယ် (Capture)
+              </button>
+              <button onClick={stopCamera} className="flex-1 py-3 bg-red-600 text-white rounded-lg font-medium hover:bg-red-500">
+                ပိတ်မယ် (Cancel)
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {activeMenuId && (
         <div className="fixed inset-0 z-40" onClick={closeMenu}></div>
       )}
 
-      {/* Sidebar */}
       <aside className={`bg-gray-950 border-r border-gray-800 flex flex-col transition-all duration-300 z-50 ${isSidebarOpen ? 'w-72' : 'w-0 overflow-hidden border-r-0'}`}>
         <div className="p-4 border-b border-gray-800 flex justify-between items-center whitespace-nowrap">
           <span className="font-semibold text-gray-300">Upama AI</span>
@@ -394,7 +447,6 @@ export default function Home() {
                 {s.isPinned ? "📌 " : "💬 "} {s.title}
               </button>
               
-              {/* 3 Dots Button */}
               <button 
                 onClick={(e) => { e.stopPropagation(); setActiveMenuId(activeMenuId === s.id ? null : s.id); }}
                 className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white p-1 rounded opacity-100"
@@ -402,7 +454,6 @@ export default function Home() {
                 ⋯
               </button>
 
-              {/* Dropdown Menu */}
               {activeMenuId === s.id && (
                 <div className="absolute right-0 top-10 w-40 bg-gray-800 border border-gray-700 rounded-xl shadow-lg z-[100] overflow-hidden text-sm">
                   <button onClick={(e) => renameChat(e, s.id, s.title)} className="w-full text-left px-4 py-2.5 hover:bg-gray-700 flex items-center gap-2 text-gray-200">
@@ -420,7 +471,6 @@ export default function Home() {
           ))}
         </div>
 
-        {/* PDF History */}
         <div className="p-4 border-t border-gray-800">
           <div className="flex justify-between items-center mb-3">
             <p className="text-xs text-gray-500 font-semibold uppercase tracking-wider">တင်ထားသော ဖိုင်များ</p>
@@ -438,7 +488,6 @@ export default function Home() {
         </div>
       </aside>
 
-      {/* Main Content Area */}
       <div className="flex-1 flex flex-col h-full relative">
         {bgImage && <div className="absolute inset-0 z-0 opacity-20 pointer-events-none" style={{ backgroundImage: `url(${bgImage})`, backgroundSize: 'cover', backgroundPosition: 'center' }} />}
 
@@ -447,7 +496,6 @@ export default function Home() {
           <h1 className={`text-lg font-bold ${currentTheme.text} flex items-center gap-2`}><span className="text-xl">📜</span> ဥပမာ (Upama)</h1>
         </header>
 
-        {/* ******** SETTINGS VIEW ******** */}
         {currentView === 'settings' && (
           <main className="flex-1 overflow-y-auto p-6 relative z-10">
             <div className="max-w-2xl mx-auto space-y-6">
@@ -487,7 +535,6 @@ export default function Home() {
                         <span className="text-gray-400 text-sm">Burmese / English</span>
                       </div>
                       
-                      {/* Theme Toggle Button */}
                       <div className="p-4 border-t border-gray-700/50 flex justify-between items-center">
                         <div className="flex items-center gap-3"><span className="text-xl">🎨</span> Enable Theme Customization</div>
                         <button 
@@ -498,7 +545,6 @@ export default function Home() {
                         </button>
                       </div>
 
-                      {/* Theme Options (if enabled) */}
                       {isThemeEnabled && (
                         <div className="p-4 border-t border-gray-700/50">
                           <div className="flex gap-2 mb-3">
@@ -518,19 +564,9 @@ export default function Home() {
                       )}
                     </div>
                   </div>
-
-                  <div className="space-y-2 pt-4">
-                    <div className="bg-gray-800 rounded-2xl p-2">
-                      <div className="p-4 flex justify-between items-center cursor-pointer hover:bg-gray-700/50 rounded-xl transition">
-                        <div className="flex items-center gap-3"><span className="text-xl">❓</span> Help & Feedback</div>
-                        <span className="text-gray-500">›</span>
-                      </div>
-                    </div>
-                  </div>
                 </>
               )}
 
-              {/* Account Settings Sub-view */}
               {settingsTab === 'account' && (
                 <div className="bg-gray-800 rounded-2xl p-6">
                   {isLoggedIn ? (
@@ -564,7 +600,6 @@ export default function Home() {
                 </div>
               )}
 
-              {/* Data Controls Sub-view */}
               {settingsTab === 'data' && (
                 <div className="bg-gray-800 rounded-2xl p-6 space-y-4">
                   <p className="text-sm text-gray-400 mb-4">Manage your chat data. You can export your entire chat history to a JSON file.</p>
@@ -574,61 +609,91 @@ export default function Home() {
                   </button>
                 </div>
               )}
-
             </div>
           </main>
         )}
 
-        {/* ******** CHAT VIEW ******** */}
         {currentView === 'chat' && (
           <>
             <main className="flex-1 overflow-y-auto overflow-x-hidden p-6 space-y-4 custom-scrollbar relative z-10">
-              {messages.map((msg, idx) => (
-                <div key={idx} className={`max-w-[85%] p-4 rounded-2xl shadow-sm ${msg.role === "user" ? `ml-auto ${currentTheme.bg} text-white border ${currentTheme.border}` : "mr-auto bg-gray-800/90 backdrop-blur-sm text-gray-100 border border-gray-600"}`}>
-                  <div className={`break-words ${msg.role === "user" ? "text-right" : "text-left"}`}>
-                    {msg.role === "assistant" ? (
-                      <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ p: ({node, ...props}) => <p className="mb-2 last:mb-0 break-words" {...props} />, strong: ({node, ...props}) => <strong className={`font-bold ${currentTheme.text}`} {...props} /> }}>{msg.content}</ReactMarkdown>
-                    ) : ( msg.content )}
-                  </div>
+           {messages.map((msg, idx) => (
+              <div key={idx} className={`relative group max-w-[85%] p-4 rounded-2xl shadow-sm ${msg.role === "user" ? `ml-auto ${currentTheme.bg} text-white border ${currentTheme.border}` : "mr-auto bg-gray-800/90 backdrop-blur-sm text-gray-100 border border-gray-600"}`}>
+                <div className={`break-words ${msg.role === "user" ? "text-right" : "text-left"}`}>
+                  {msg.role === "assistant" ? (
+                    <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ p: ({node, ...props}) => <p className="mb-2 last:mb-0 break-words" {...props} />, strong: ({node, ...props}) => <strong className={`font-bold ${currentTheme.text}`} {...props} /> }}>{msg.content}</ReactMarkdown>
+                  ) : ( msg.content )}
                 </div>
-              ))}
+
+                {/* Copy နဲ့ Share ခလုတ်များ (AI ဖြေတဲ့အခါမှပဲ ပြမယ်) */}
+                {msg.role === "assistant" && msg.content && (
+                  <div className="flex gap-2 mt-3 pt-2 border-t border-gray-600/50 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+                    <button 
+                      onClick={() => {
+                        navigator.clipboard.writeText(msg.content);
+                        alert("စာသားကို Copy ကူးပြီးပါပြီ။");
+                      }}
+                      className="text-xs flex items-center gap-1 text-gray-400 hover:text-white bg-gray-700/50 hover:bg-gray-600 px-2 py-1 rounded transition-colors"
+                    >
+                      📋 Copy
+                    </button>
+                    <button 
+                      onClick={async () => {
+                        if (navigator.share) {
+                          try {
+                            await navigator.share({
+                              title: 'Upama AI',
+                              text: msg.content,
+                            });
+                          } catch (error) {
+                            console.log('Share canceled', error);
+                          }
+                        } else {
+                          navigator.clipboard.writeText(msg.content);
+                          alert("ဤစက်ပစ္စည်းတွင် Share မရပါ။ စာသားကို Copy ကူးပေးလိုက်ပါသည်။");
+                        }
+                      }}
+                      className="text-xs flex items-center gap-1 text-gray-400 hover:text-white bg-gray-700/50 hover:bg-gray-600 px-2 py-1 rounded transition-colors"
+                    >
+                      📤 Share
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))}
+
               {loading && <div className="mr-auto p-4 text-gray-300 text-sm animate-pulse bg-gray-800/50 rounded-xl inline-block backdrop-blur-sm">Thinking...</div>}
               <div ref={messagesEndRef} />
             </main>
 
             <form onSubmit={sendMessage} className="p-4 bg-gray-900 border-t border-gray-700 z-10 relative">
               <div className="flex gap-3 max-w-4xl mx-auto items-center relative">
-
-
-          {showAttachMenu && (
-              <div className="absolute bottom-16 left-0 bg-gray-800 border border-gray-600 rounded-2xl p-3 shadow-xl flex gap-3 z-50">
                 
-                {/* Camera Button */}
-                <label className="flex flex-col items-center gap-1 text-gray-300 hover:text-white transition-colors bg-gray-700 p-3 rounded-xl w-20 cursor-pointer">
-                  <span className="text-xl">📷</span><span className="text-xs">Camera</span>
-                  <input type="file" accept="image/*" capture="environment" className="hidden" onChange={handleCameraCapture} />
-                </label>
+                {showAttachMenu && (
+                  <div className="absolute bottom-16 left-0 bg-gray-800 border border-gray-600 rounded-2xl p-3 shadow-xl flex gap-3 z-50">
+                    
+                    {/* Camera Button (Webcam Modal ဖွင့်မယ်) */}
+                    <button type="button" onClick={startCamera} className="flex flex-col items-center gap-1 text-gray-300 hover:text-white transition-colors bg-gray-700 p-3 rounded-xl w-20">
+                      <span className="text-xl">📷</span><span className="text-xs">Camera</span>
+                    </button>
 
-                {/* Photo Button */}
-                <label className="flex flex-col items-center gap-1 text-gray-300 hover:text-white transition-colors bg-gray-700 p-3 rounded-xl w-20 cursor-pointer">
-                  <span className="text-xl">🖼️</span><span className="text-xs">Photo</span>
-                  <input type="file" accept="image/*" className="hidden" onChange={handlePhotoUpload} />
-                </label>
+                    {/* Photo Button */}
+                    <label className="flex flex-col items-center gap-1 text-gray-300 hover:text-white transition-colors bg-gray-700 p-3 rounded-xl w-20 cursor-pointer">
+                      <span className="text-xl">🖼️</span><span className="text-xs">Photo</span>
+                      <input type="file" accept="image/*" className="hidden" onChange={(e) => { handleImageUpload(e, "Photo"); setShowAttachMenu(false); }} />
+                    </label>
 
-                {/* Document Button */}
-                <button type="button" onClick={() => { fileInputRef.current?.click(); setShowAttachMenu(false); }} className="flex flex-col items-center gap-1 text-gray-300 hover:text-white transition-colors bg-gray-700 p-3 rounded-xl w-20">
-                  <span className="text-xl">📄</span><span className="text-xs">Document</span>
-                </button>
+                    {/* Document Button */}
+                    <button type="button" onClick={() => { fileInputRef.current?.click(); setShowAttachMenu(false); }} className="flex flex-col items-center gap-1 text-gray-300 hover:text-white transition-colors bg-gray-700 p-3 rounded-xl w-20">
+                      <span className="text-xl">📄</span><span className="text-xs">Document</span>
+                    </button>
 
-                {/* Link Button (အသစ်ထည့်ထားတယ်) */}
-                <button type="button" onClick={handleLinkUpload} className="flex flex-col items-center gap-1 text-gray-300 hover:text-white transition-colors bg-gray-700 p-3 rounded-xl w-20">
-                  <span className="text-xl">🔗</span><span className="text-xs">Link</span>
-                </button>
-                
-              </div>
-           )}
-
-
+                    {/* Link Button */}
+                    <button type="button" onClick={handleLinkUpload} className="flex flex-col items-center gap-1 text-gray-300 hover:text-white transition-colors bg-gray-700 p-3 rounded-xl w-20">
+                      <span className="text-xl">🔗</span><span className="text-xs">Link</span>
+                    </button>
+                    
+                  </div>
+                )}
 
                 <input type="file" accept=".pdf,.docx" className="hidden" ref={fileInputRef} onChange={handleFileUpload} />
                 
