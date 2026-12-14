@@ -1,3 +1,4 @@
+import asyncio
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
@@ -27,13 +28,17 @@ async def chat(request: ChatRequest):
         if request.use_search:
             search = DuckDuckGoSearchRun()
             try:
-                search_results = await run_in_threadpool(search.run, request.message)
+               search_results = await asyncio.wait_for(
+    run_in_threadpool(search.run, request.message),
+    timeout=8.0
+)
+
             except Exception as e:
                 print("Search Error:", e)
                 search_results = "Search failed. Please answer based on general knowledge."
             
             llm = ChatGoogleGenerativeAI(
-                model="gemini-3.5-flash",
+                model="gemini-3.5-flash-lite",
                 google_api_key=settings.GOOGLE_API_KEY,
                 temperature=0.3,
             )

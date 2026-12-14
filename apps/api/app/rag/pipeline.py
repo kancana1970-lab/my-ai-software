@@ -12,7 +12,7 @@ def get_rag_chain(collection_name: str = "upama_documents", use_think: bool = Fa
     retriever = vector_store.as_retriever(search_kwargs={"k": 5})
     
     llm = ChatGoogleGenerativeAI(
-        model="gemini-3.5-flash",
+        model="gemini-3.5-flash-lite",
         google_api_key=settings.GOOGLE_API_KEY,
         temperature=0.3,
     )
