@@ -10,7 +10,6 @@ langchain-community==0.3.31
 langchain-core>=0.3.78,<0.4.0
 langchain-google-genai==2.0.9
 google-generativeai>=0.8.0,<0.9.0
-langchain-classic
 langchain-text-splitters
 psycopg2-binary
 python-multipart==0.0.9
